@@ -13,7 +13,7 @@ class PixelPulse extends StatelessWidget {
     theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF536B59)),
     darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark,
       colorSchemeSeed: const Color(0xFF536B59)),
-    home: const CapsulePreview(),
+    home: const WelcomeFlow(),
   );
 }
 
@@ -218,6 +218,126 @@ class _CapsulePreviewState extends State<CapsulePreview> {
         Text(enabled ? 'Tap to expand or collapse' : 'Preview disabled',
           style: const TextStyle(color: Color(0xFF526456), fontSize: 12)),
       ]),
+    );
+  }
+}
+
+
+class WelcomeFlow extends StatefulWidget {
+  const WelcomeFlow({super.key});
+  @override
+  State<WelcomeFlow> createState() => _WelcomeFlowState();
+}
+
+class _WelcomeFlowState extends State<WelcomeFlow> {
+  int step = 0;
+  bool finished = false;
+  final titles = const ['Meet PixelPulse.', 'Stay in the moment.', 'Make it yours.'];
+  final descriptions = const [
+    'A little space for everything that matters.',
+    'Explore music, charging and timers in one fluid island.',
+    'Fine-tune the shape and motion to feel right on your phone.'
+  ];
+  final colors = const [Color(0xFFDCE8DB), Color(0xFFE4DDF1), Color(0xFFF3E5CF)];
+  final symbols = const [Icons.graphic_eq_rounded, Icons.music_note_rounded, Icons.tune_rounded];
+
+  void advance() => setState(() {
+    if (step == 2) { finished = true; } else { step++; }
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final duration = reduce ? Duration.zero : const Duration(milliseconds: 420);
+    return AnimatedSwitcher(
+      duration: duration,
+      child: finished ? const CapsulePreview(key: ValueKey('studio')) :
+      Scaffold(
+        key: const ValueKey('welcome'),
+        backgroundColor: const Color(0xFFF7F8F5),
+        body: SafeArea(child: Center(child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(26, 18, 26, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Text('pixelpulse', style: TextStyle(color: Color(0xFF202620),
+                  fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -1)),
+                const Spacer(),
+                TextButton(onPressed: () => setState(() => finished = true),
+                  child: const Text('Skip', style: TextStyle(color: Color(0xFF48574B)))),
+              ]),
+              const SizedBox(height: 20),
+              Expanded(child: AnimatedContainer(
+                duration: duration, curve: Curves.easeInOutCubic,
+                width: double.infinity,
+                decoration: BoxDecoration(color: colors[step], borderRadius: BorderRadius.circular(36)),
+                child: Center(child: TweenAnimationBuilder<double>(
+                  key: ValueKey(step), tween: Tween(begin: reduce ? 1.0 : 0.0, end: 1.0),
+                  duration: reduce ? Duration.zero : const Duration(milliseconds: 850),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, t, child) => Opacity(opacity: t,
+                    child: Transform.translate(offset: Offset(0, 22 * (1-t)),
+                      child: Transform.scale(scale: .82 + .18*t, child: child))),
+                  child: LayoutBuilder(builder: (context, bounds) {
+                    final w = (bounds.maxWidth - 40).clamp(80.0, 260.0).toDouble();
+                    return Column(mainAxisSize: MainAxisSize.min, children: [
+                      Container(width: 56, height: 56,
+                        decoration: const BoxDecoration(color: Color(0xFF202620), shape: BoxShape.circle),
+                        child: Icon(symbols[step], color: colors[step], size: 27)),
+                      const SizedBox(height: 24),
+                      Container(width: w, height: 88,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(color: const Color(0xFF181B19),
+                          borderRadius: BorderRadius.circular(32)),
+                        child: Row(children: [
+                          Icon(symbols[step], color: colors[step], size: 24),
+                          const SizedBox(width: 12),
+                          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(['Your island', 'Now playing', 'Your style'][step],
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 7),
+                              Container(height: 4, decoration: BoxDecoration(color: colors[step],
+                                borderRadius: BorderRadius.circular(4))),
+                            ])),
+                        ])),
+                      const SizedBox(height: 22),
+                      Container(width: 74, height: 25, decoration: BoxDecoration(
+                        color: const Color(0xFF181B19), borderRadius: BorderRadius.circular(30))),
+                    ]);
+                  }),
+                )),
+              )),
+              const SizedBox(height: 28),
+              AnimatedSwitcher(duration: duration,
+                child: Column(key: ValueKey(step), crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(titles[step], style: const TextStyle(color: Color(0xFF202620),
+                      fontSize: 36, height: 1.05, letterSpacing: -1.6, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 12),
+                    Text(descriptions[step], style: const TextStyle(color: Color(0xFF59635A),
+                      fontSize: 16, height: 1.45)),
+                  ])),
+              const SizedBox(height: 24),
+              Row(children: [
+                ...List.generate(3, (i) => AnimatedContainer(duration: duration,
+                  margin: const EdgeInsets.only(right: 5), width: step == i ? 24 : 7, height: 7,
+                  decoration: BoxDecoration(color: step == i ? const Color(0xFF263A2D) : const Color(0xFFD3DAD2),
+                    borderRadius: BorderRadius.circular(8)))),
+                const Spacer(),
+                if (step > 0) IconButton(tooltip: 'Previous', onPressed: () => setState(() => step--),
+                  icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF263A2D))),
+                FilledButton(onPressed: advance,
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF263A2D),
+                    foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 17)),
+                  child: Text(step == 2 ? 'Get started' : 'Continue')),
+              ]),
+            ]),
+          ),
+        ))),
+      ),
     );
   }
 }
