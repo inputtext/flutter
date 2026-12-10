@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+const device = MethodChannel('pixelpulse/device');
 
 void main() => runApp(const PixelPulse());
 
@@ -24,6 +28,29 @@ class CapsulePreview extends StatefulWidget {
 }
 
 class _CapsulePreviewState extends State<CapsulePreview> {
+  Timer? refreshTimer;
+  int battery = -1;
+  bool plugged = false, overlayAllowed = false, overlayRunning = false;
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+    refreshTimer = Timer.periodic(const Duration(seconds: 2), (_) => refresh());
+  }
+  @override
+  void dispose() { refreshTimer?.cancel(); super.dispose(); }
+  Future<void> refresh() async {
+    try {
+      final b = await device.invokeMapMethod<String, dynamic>('battery');
+      final allowed = await device.invokeMethod<bool>('permission') ?? false;
+      final running = await device.invokeMethod<bool>('overlayRunning') ?? false;
+      if (mounted) setState(() { battery = b?['level'] as int? ?? -1; plugged = b?['charging'] == true; overlayAllowed = allowed; overlayRunning = running; });
+    } on PlatformException { } on MissingPluginException { }
+  }
+  Future<void> action(String method) async {
+    try { await device.invokeMethod<void>(method); await refresh(); }
+    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Device action unavailable: $e'))); }
+  }
   bool expanded = false;
   bool enabled = true;
   bool motion = true;
@@ -59,7 +86,7 @@ class _CapsulePreviewState extends State<CapsulePreview> {
                   IconButton(tooltip: 'About PixelPulse',
                     onPressed: () => showAboutDialog(context: context,
                       applicationName: 'PixelPulse', applicationVersion: 'Preview 0.2',
-                      children: const [Text('An interactive island design preview. System-wide Android integration is not connected yet.')]),
+                      children: const [Text('An interactive island design preview. Includes a native battery overlay. Media and timer previews are demonstrations.')]),
                     icon: const Icon(Icons.info_outline_rounded)),
                 ]),
                 const SizedBox(height: 24),
@@ -112,9 +139,15 @@ class _CapsulePreviewState extends State<CapsulePreview> {
                 _surface(context, ListTile(
                   leading: const Icon(Icons.layers_outlined),
                   title: const Text('Display over other apps'),
-                  subtitle: const Text('Not connected · preview only'),
-                  trailing: Icon(Icons.lock_outline, size: 19, color: scheme.onSurfaceVariant),
+                  subtitle: Text(overlayAllowed ? 'Permission granted' : 'Tap to grant permission'),
+                  onTap: () => action('requestPermission'),
+                  trailing: Icon(overlayAllowed ? Icons.check_circle_outline : Icons.arrow_forward_rounded, size: 19, color: scheme.onSurfaceVariant),
                 )),
+                const SizedBox(height: 12),
+                _surface(context, Column(children: [
+                  ListTile(leading: Icon(plugged ? Icons.bolt_rounded : Icons.battery_full_rounded), title: const Text('Device battery'), subtitle: Text(battery < 0 ? 'Unavailable' : '$battery% · ${plugged ? "Plugged in" : "On battery"}')),
+                  SwitchListTile(title: const Text('Floating island'), subtitle: Text(overlayRunning ? 'Running over other apps' : 'Start the native battery capsule'), value: overlayRunning, onChanged: (v) => action(v ? (overlayAllowed ? 'startOverlay' : 'requestPermission') : 'stopOverlay')),
+                ])),
               ],
             ),
           ),
@@ -203,7 +236,7 @@ class _CapsulePreviewState extends State<CapsulePreview> {
                               maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
                             const SizedBox(height: 4),
-                            Text(['No media connected', '82% · Demo', '24:59 · Demo'][event],
+                            Text(['No media connected', battery < 0 ? 'Battery unavailable' : '$battery% · ${plugged ? "Plugged in" : "On battery"}', '24:59 · Demo'][event],
                               maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: Color(0xFFB9C0BA), fontSize: 11)),
                           ])),
@@ -232,6 +265,13 @@ class WelcomeFlow extends StatefulWidget {
 class _WelcomeFlowState extends State<WelcomeFlow> {
   int step = 0;
   bool finished = false;
+  @override
+  void initState() { super.initState(); restore(); }
+  Future<void> restore() async {
+    try { final value = await device.invokeMethod<String>('load', {'key': 'onboarded'}); if (mounted && value == 'yes') setState(() => finished = true); } catch (_) {}
+  }
+  void finish() { setState(() => finished = true); persist(); }
+  Future<void> persist() async { try { await device.invokeMethod<void>('save', {'key': 'onboarded', 'value': 'yes'}); } catch (_) {} }
   final titles = const ['Meet PixelPulse.', 'Stay in the moment.', 'Make it yours.'];
   final descriptions = const [
     'A little space for everything that matters.',
@@ -242,7 +282,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
   final symbols = const [Icons.graphic_eq_rounded, Icons.music_note_rounded, Icons.tune_rounded];
 
   void advance() => setState(() {
-    if (step == 2) { finished = true; } else { step++; }
+    if (step == 2) { finished = true; persist(); } else { step++; }
   });
 
   @override
@@ -264,7 +304,7 @@ class _WelcomeFlowState extends State<WelcomeFlow> {
                 const Text('pixelpulse', style: TextStyle(color: Color(0xFF202620),
                   fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -1)),
                 const Spacer(),
-                TextButton(onPressed: () => setState(() => finished = true),
+                TextButton(onPressed: finish,
                   child: const Text('Skip', style: TextStyle(color: Color(0xFF48574B)))),
               ]),
               const SizedBox(height: 20),
